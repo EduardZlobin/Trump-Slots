@@ -4,6 +4,11 @@ import * as slots from './slots.js';
 import * as upgrade from './upgrade.js';
 import * as items from './items.js';
 import * as treasury from './treasury.js';
+import * as battle from './battle.js';
+import * as contract from './contract.js';
+import { startFeed } from './feed.js';
+import * as withdraw from './withdraw.js';
+import { soundButton, soundEverywhere } from './fx.js';
 
 export const me = { user: null, balance: 0, owner: false };
 const app = $('#app');
@@ -23,7 +28,7 @@ export const fail = e => { toast(e.message, true); if (e.code === 'price_changed
 
 function who() {
   $('#who').innerHTML = me.user
-    ? `<button class="bal" id="w-open" title="Пополнить или вывести"><span id="bal">${usd(me.balance)}</span><i>Пополнить</i></button>
+    ? `<button class="bal" id="w-open" title="Пополнить"><span id="bal">${usd(me.balance)}</span><i>Пополнить</i></button>
        <button class="ava" id="out" title="Выйти"><img src="${esc(me.user.avatar || 'img/icon.svg')}" alt="Выйти" width="38" height="38"></button>`
     : '<button class="btn" id="in">Войти через Discord</button>';
   $('#in')?.addEventListener('click', signIn);
@@ -36,54 +41,41 @@ const confirmOut = () => { if (Date.now() - outAt < 3000) return true; outAt = D
 // ===== кошелёк =====
 const dlg = $('#wallet');
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-export async function openWallet(tab = 'in') {
+export async function openWallet() {
   if (!me.user) return signIn();
   dlg.innerHTML = `<button class="x" aria-label="Закрыть">×</button><h2>Баланс ${usd(me.balance)}</h2>
-    <div class="tabs"><button data-t="in" ${tab === 'in' ? 'aria-pressed="true"' : ''}>Пополнить</button><button data-t="out" ${tab === 'out' ? 'aria-pressed="true"' : ''}>Вывести</button></div><div id="w-body"></div>`;
+    <div id="w-body"></div><p class="note">Баланс нужен для игры. Вывести можно только скины. <a class="out" href="#/withdraw">Выбрать скины для вывода</a></p>`;
   $('.x', dlg).onclick = () => dlg.close();
-  $$('[data-t]', dlg).forEach(b => (b.onclick = () => openWallet(b.dataset.t)));
+  $('.out', dlg).onclick = () => dlg.close();
   const body = $('#w-body');
   if (!dlg.open) dlg.showModal();
-  if (tab === 'in') {
-    body.innerHTML = `<form><label for="amt">Сумма в долларах JokerBank</label><input id="amt" type="number" min="1" max="100000" step="0.01" value="50" inputmode="decimal" required>
-      <div class="chips">${[10, 50, 100, 500].map(x => `<button type="button" data-a="${x}">$${x}</button>`).join('')}</div>
-      <button class="btn wide">Перейти к оплате</button><p class="note">Оплата откроется на сайте банка. PIN вводится только там. С карты в другой валюте банк берёт 4% за обмен.</p></form>`;
-    $$('[data-a]', body).forEach(b => (b.onclick = () => ($('#amt').value = b.dataset.a)));
-    $('form', body).onsubmit = async e => {
-      e.preventDefault(); const btn = $('.wide', body); btn.disabled = true;
-      const w = window.open('about:blank', '_blank'); // открываем сразу, иначе браузер заблокирует окно
-      try {
-        const r = await rpc('deposit', { p_amount: Number($('#amt').value) }), url = BANK + r.pay_path, before = me.balance;
-        if (w) w.location = url;
-        body.innerHTML = `<p class="big">Жду оплату в JokerBank</p><p>Как только банк подтвердит платёж, баланс обновится сам.</p><p><a class="btn wide" href="${esc(url)}" target="_blank" rel="noopener">Открыть страницу оплаты</a></p>`;
-        for (let i = 0; i < 400 && dlg.open; i++) {
-          await new Promise(s => setTimeout(s, 3000));
-          await refresh().catch(() => {});
-          if (me.balance > before) { toast(`Зачислено ${usd(me.balance - before)}`); dlg.close(); }
-        }
-      } catch (x) { w?.close(); btn.disabled = false; fail(x); }
-    };
-  } else {
-    const { data: cards } = await sb.from('cards').select('id,name,number,currency').order('created_at');
-    if (!cards?.length) return (body.innerHTML = `<p>В JokerBank нет карт. <a href="${BANK}">Создать карту</a></p>`);
-    body.innerHTML = `<form><label for="card">Карта</label><select id="card">${cards.map(c => `<option value="${esc(c.id)}">${esc(c.name)} ••${esc(c.number.slice(-4))} (${esc(c.currency)})</option>`).join('')}</select>
-      <label for="amt">Сумма</label><input id="amt" type="number" min="1" max="${me.balance}" step="0.01" value="${me.balance}" inputmode="decimal" required>
-      <button class="btn wide" ${me.balance < 1 ? 'disabled' : ''}>Вывести на карту</button><p class="note">Вывод от $1. На карту не в долларах удерживается 4% за обмен.</p></form>`;
-    $('form', body).onsubmit = async e => {
-      e.preventDefault(); const btn = $('.wide', body); btn.disabled = true;
-      try { const r = await rpc('withdraw', { p_amount: Number($('#amt').value), p_card: $('#card').value }); setBalance(r.balance); dlg.close(); toast(`Деньги на карте, чек ${r.receipt_id}`); }
-      catch (x) { btn.disabled = false; fail(x); }
-    };
-  }
+  body.innerHTML = `<form><label for="amt">Сумма в долларах JokerBank</label><input id="amt" type="number" min="1" max="100000" step="0.01" value="50" inputmode="decimal" required>
+    <div class="chips">${[10, 50, 100, 500].map(x => `<button type="button" data-a="${x}">$${x}</button>`).join('')}</div>
+    <button class="btn wide">Перейти к оплате</button><p class="note">Оплата откроется на сайте банка. PIN вводится только там. С карты в другой валюте банк берёт 4% за обмен.</p></form>`;
+  $$('[data-a]', body).forEach(b => (b.onclick = () => ($('#amt').value = b.dataset.a)));
+  $('form', body).onsubmit = async e => {
+    e.preventDefault(); const btn = $('.wide', body); btn.disabled = true;
+    const w = window.open('about:blank', '_blank'); // открываем сразу, иначе браузер заблокирует окно
+    try {
+      const r = await rpc('deposit', { p_amount: Number($('#amt').value) }), url = BANK + r.pay_path, before = me.balance;
+      if (w) w.location = url;
+      body.innerHTML = `<p class="big">Жду оплату в JokerBank</p><p>Как только банк подтвердит платёж, баланс обновится сам.</p><p><a class="btn wide" href="${esc(url)}" target="_blank" rel="noopener">Открыть страницу оплаты</a></p>`;
+      for (let i = 0; i < 400 && dlg.open; i++) {
+        await new Promise(s => setTimeout(s, 3000));
+        await refresh().catch(() => {});
+        if (me.balance > before) { toast(`Зачислено ${usd(me.balance - before)}`, false, 'coin'); dlg.close(); }
+      }
+    } catch (x) { w?.close(); btn.disabled = false; fail(x); }
+  };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh().catch(() => {}); });
 
 // ===== страницы =====
-const pages = { '': cases.list, case: cases.one, slots: slots.page, upgrade: upgrade.page, items: items.page, treasury: treasury.page };
+const pages = { '': cases.list, case: cases.one, slots: slots.page, upgrade: upgrade.page, items: items.page, treasury: treasury.page, battle: battle.page, contract: contract.page, withdraw: withdraw.page };
 let turn = 0;
 export async function route() {
   const [p = '', arg] = location.hash.replace(/^#\/?/, '').split('/'), t = ++turn;
-  $$('#nav a').forEach(a => { const h = a.getAttribute('href').slice(2); a.toggleAttribute('aria-current', h === (p === 'case' ? '' : p)); });
+  $$('#nav a').forEach(a => { const h = a.getAttribute('href').slice(2); a.toggleAttribute('aria-current', h === (p === 'case' ? '' : p === 'withdraw' ? 'items' : p)); });
   // страница рисует в свой узел: если за время загрузки ушли на другую, результат просто не попадёт на экран
   const box = document.createElement('div'); box.className = 'page';
   try { await (p === 'treasury' && !me.owner ? cases.list : pages[p] || cases.list)(box, arg && decodeURIComponent(arg)); }
@@ -98,7 +90,7 @@ if (session) {
   me.user = { id: session.user.id, avatar: m.avatar_url };
   if (/access_token|error/.test(location.hash)) history.replaceState(null, '', location.pathname);
 }
-who();
+who(); soundButton(); soundEverywhere(); startFeed();
 await refresh().catch(() => {});
 route();
 // нет картинки нужного размера: пробуем исходную, потом прячем
