@@ -19,7 +19,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const usd = n => (n < 0 ? '−$' : '$') + Math.abs(Number(n)).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const pct = p => { const v = p * 100; return (v >= 10 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v >= 0.001 ? v.toFixed(4) : v.toFixed(8).replace(/0+$/, '')).replace('.', ',') + '%'; };
+export const pct = p => { const v = p * 100; return (v >= 10 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v >= 0.001 ? v.toFixed(4) : v > 0 ? v.toFixed(Math.min(12, 1 - Math.floor(Math.log10(v)))) : '0').replace('.', ',') + '%'; };
 export const WEAR = ['Прямо с завода', 'Немного поношенное', 'После полевых испытаний', 'Поношенное', 'Закалённое в боях'];
 export const WS = ['FN', 'MW', 'FT', 'WW', 'BS'];
 export const KIND = { n: '', st: 'StatTrak™', sv: 'Сувенир' };

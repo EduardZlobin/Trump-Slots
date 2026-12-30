@@ -101,3 +101,8 @@ if (session) {
 who();
 await refresh().catch(() => {});
 route();
+// нет картинки нужного размера: пробуем исходную, потом прячем
+document.addEventListener('error', e => {
+  const i = e.target; if (i.tagName !== 'IMG') return;
+  const full = i.src.replace(/\/\d+fx\d+f$/, ''); if (full !== i.src) i.src = full; else i.style.visibility = 'hidden';
+}, true);
