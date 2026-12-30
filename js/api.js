@@ -6,11 +6,12 @@ const ERR = {
   not_authenticated: 'Войдите через Discord', insufficient_funds: 'Не хватает денег на балансе', bad_amount: 'Некорректная сумма',
   price_changed: 'Цены только что обновились, открываю свежие', case_not_found: 'Такого больше нет', item_not_found: 'Скин уже продан или использован',
   bad_chance: 'Шанс должен быть от 0,1% до 80%', card_not_found: 'Карта не найдена', too_many_requests: 'Слишком много неоплаченных счетов. Оплатите или отклоните их, либо подождите час',
+  free_used: 'Бесплатный кейс уже открыт сегодня. Следующий после полуночи по Киеву', bad_count: 'Нужно от 3 до 10 скинов', bad_sum: 'Сумма контракта: от $1 до $5 000',
   unknown_user: 'Сначала зайдите в JokerBank и создайте карту', forbidden: 'Доступ закрыт',
 };
 export async function rpc(name, args) {
   const { data, error } = await sb.rpc('ts_' + name, args);
-  if (error) throw Object.assign(new Error(ERR[error.message] || (/fetch/i.test(error.message) ? 'Нет связи с сервером' : error.message)), { code: error.message });
+  if (error) throw Object.assign(new Error(ERR[error.message] || (error.code === 'PGRST202' ? 'Этот раздел ещё включают, загляните чуть позже' : /fetch/i.test(error.message) ? 'Нет связи с сервером' : error.message)), { code: error.message });
   return data;
 }
 export const signIn = () => sb.auth.signInWithOAuth({ provider: 'discord', options: { redirectTo: location.origin + location.pathname } });

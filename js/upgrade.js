@@ -1,5 +1,7 @@
 import { rpc, signIn, $, $$, esc, usd, pct, skin, toast, calm } from './api.js';
 import { me, fail, refresh } from './app.js';
+import { snd, confetti } from './fx.js';
+import { pause } from './feed.js';
 
 export async function page(box) {
   if (!me.user) { box.innerHTML = '<div class="empty"><p class="big">Апгрейд скинов</p><p>Поставьте свои скины против более дорогого. Войдите, чтобы увидеть инвентарь.</p><button class="btn">Войти через Discord</button></div>'; $('button', box).onclick = signIn; return; }
@@ -33,11 +35,12 @@ export async function page(box) {
   let tm; $('#q', box).oninput = e => { clearTimeout(tm); tm = setTimeout(() => { if (busy) return; q = e.target.value.trim(); target = null; draw(); load(); }, 300); };
   $('#go', box).onclick = async () => {
     if (busy) return; busy = true; $('#go', box).disabled = true;
-    try {
+    try { await pause((async () => {
       const r = await rpc('upgrade', { p_items: [...mine], p_variant: target.variant, p_price: target.value }), end = 360 * 6 + r.roll * 360;
       await $('.arrow', box).animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${end}deg)` }], { duration: calm ? 1 : 5200, easing: 'cubic-bezier(.1,.7,.1,1)', fill: 'forwards' }).finished;
       $('.wheel', box).classList.toggle('good', r.win); $('.wheel', box).classList.toggle('miss', !r.win);
-      toast(r.win ? `Апгрейд удался: ${usd(r.item.value)}` : 'Мимо, скины сгорели', !r.win);
+      toast(r.win ? `Апгрейд удался: ${usd(r.item.value)}` : 'Мимо, скины сгорели', !r.win); if (r.win) { snd.win(); confetti(); } else snd.lose();
+      })());
       await new Promise(s => setTimeout(s, calm ? 0 : 900));
       mine.clear(); target = null; busy = false; inv = await rpc('inventory'); draw(); load(); refresh().catch(() => {});
     } catch (e) { busy = false; fail(e); draw(); }

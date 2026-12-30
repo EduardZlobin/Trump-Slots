@@ -4,6 +4,10 @@ import * as slots from './slots.js';
 import * as upgrade from './upgrade.js';
 import * as items from './items.js';
 import * as treasury from './treasury.js';
+import * as battle from './battle.js';
+import * as contract from './contract.js';
+import { startFeed } from './feed.js';
+import { soundButton } from './fx.js';
 
 export const me = { user: null, balance: 0, owner: false };
 const app = $('#app');
@@ -79,7 +83,7 @@ export async function openWallet(tab = 'in') {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh().catch(() => {}); });
 
 // ===== страницы =====
-const pages = { '': cases.list, case: cases.one, slots: slots.page, upgrade: upgrade.page, items: items.page, treasury: treasury.page };
+const pages = { '': cases.list, case: cases.one, slots: slots.page, upgrade: upgrade.page, items: items.page, treasury: treasury.page, battle: battle.page, contract: contract.page };
 let turn = 0;
 export async function route() {
   const [p = '', arg] = location.hash.replace(/^#\/?/, '').split('/'), t = ++turn;
@@ -98,7 +102,7 @@ if (session) {
   me.user = { id: session.user.id, avatar: m.avatar_url };
   if (/access_token|error/.test(location.hash)) history.replaceState(null, '', location.pathname);
 }
-who();
+who(); soundButton(); startFeed();
 await refresh().catch(() => {});
 route();
 // нет картинки нужного размера: пробуем исходную, потом прячем
