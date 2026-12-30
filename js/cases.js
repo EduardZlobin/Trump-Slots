@@ -1,11 +1,11 @@
 import { rpc, $, $$, esc, usd, pct, img, skin, toast, WEAR, KIND } from './api.js';
 import { me, ready, fail, setBalance } from './app.js';
 import { art } from './art.js';
-import { strip as tape, spin, snd, confetti } from './fx.js';
+import { strip as tape, spin, snd, confetti, fastToggle } from './fx.js';
 import { pause } from './feed.js';
 
 const ORDER = ['По бюджету', 'Кейсы CS', 'Тематические', 'Ножи', 'Перчатки', 'По оружию'];
-let state = { grp: ORDER[0], q: '', sort: 'std' }, fast = localStorage.getItem('ts_fast') === '1';
+let state = { grp: ORDER[0], q: '', sort: 'std' };
 
 export async function list(box) {
   const { cases, prices_at } = await rpc('cases');
@@ -45,7 +45,7 @@ async function freeCase(el, c) {
       try {
         await pause((async () => {
           const [{ item }, { drops }] = await Promise.all([rpc('free'), rpc('case', { p_id: c.id })]);
-          el.innerHTML = `<div class="reels">${tape(drops, cell, item)}</div>`; await spin(el, 3200).done; (item.value > c.price ? snd.win : snd.drop)();
+          el.innerHTML = `<div class="reels">${tape(drops, cell, item)}</div>`; await spin(el, 6500).done; (item.value > c.price ? snd.win : snd.drop)();
           el.innerHTML = `<div class="items one"><article class="item pop" style="--c:${esc(item.color)}">${skin(item)}</article></div><div><h2>Ваш скин дня</h2><p>Он уже в инвентаре. Новый кейс откроется после полуночи по Киеву.</p></div><a class="btn alt" href="#/items">В инвентарь</a>`;
         })());
       } catch (x) { fail(x); s = await rpc('free_state').catch(() => s); draw(); }
@@ -65,7 +65,7 @@ export async function one(box, id) {
       <dl><div><dt>Окупается</dt><dd>${pct(c.win)}</dd></div><div><dt>Возврат в среднем</dt><dd>${pct(c.rtp)}</dd></div><div><dt>Лучший дроп</dt><dd>${usd(c.drops[0].max)}</dd></div></dl></div></div>
       <div class="reels">${strip()}</div>
       <div class="act"><div class="chips" role="group" aria-label="Сколько открыть">${[1, 2, 3, 4, 5].map(i => `<button data-n="${i}" aria-pressed="${i === 1}">${i}</button>`).join('')}</div>
-      <button class="btn go"></button><label class="fast"><input type="checkbox" ${fast ? 'checked' : ''}>Быстро</label></div><div class="got"></div></section>
+      <button class="btn go"></button>${fastToggle()}</div><div class="got"></div></section>
     <section><h2>Что внутри</h2><p class="note">Нажмите на скин, чтобы увидеть цену и шанс для каждого износа. Узор и точный износ случайны и на цену здесь не влияют.</p><div class="drops">${c.drops.map((d, i) => `<details style="--c:${esc(d.color)}"><summary><img src="${img(d.image, 192)}" alt="" loading="lazy">
       <b>${esc(d.name.replace('★ ', ''))}${d.phase ? ' · ' + esc(d.phase) : ''}</b><span>${d.min === d.max ? usd(d.min) : `${usd(d.min)} – ${usd(d.max)}`}</span><em>${pct(d.p)}</em></summary><div class="vv" data-i="${i}"></div></details>`).join('')}</div></section>`;
   $$('details', box).forEach(t => t.addEventListener('toggle', () => {
@@ -74,7 +74,7 @@ export async function one(box, id) {
   }));
   const go = $('.go', box), label = () => (go.textContent = busy ? 'Пропустить' : me.user ? `Открыть за ${usd(c.price * n)}` : 'Войти и открыть');
   $$('[data-n]', box).forEach(b => (b.onclick = () => { if (busy) return; n = +b.dataset.n; $$('[data-n]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); label(); }));
-  label(); $('.fast input', box).onchange = e => { fast = e.target.checked; localStorage.setItem('ts_fast', fast ? '1' : '0'); };
+  label();
   go.onclick = async () => {
     if (busy) return skip?.();
     if (!ready(c.price * n)) return;
@@ -83,7 +83,7 @@ export async function one(box, id) {
       const r = await rpc('open', { p_case: c.id, p_count: n, p_price: c.price });
       setBalance(me.balance - r.cost); go.disabled = false;
       const reels = $('.reels', box); reels.innerHTML = r.items.map(strip).join(''); reels.classList.toggle('many', n > 1);
-      const s = spin(reels, fast ? 900 : 4600, fast ? 60 : 350); skip = s.skip; await s.done;
+      const s = spin(reels); skip = s.skip; await s.done;
       setBalance(r.balance); show(r);
       if (r.value >= r.cost * 3 || r.items.some(i => i.name.startsWith('★') && i.value > c.price)) { snd.win(); confetti(); } else if (r.value > r.cost) snd.win(); else snd.drop();
       })());
@@ -96,7 +96,7 @@ export async function one(box, id) {
       <div class="items">${r.items.map(i => `<article class="item" style="--c:${esc(i.color)}">${skin(i, `<button class="btn alt" data-s="${esc(i.id)}">Продать</button>`)}</article>`).join('')}</div>
       ${r.items.length > 1 ? '<button class="btn alt all">Продать всё</button>' : ''}`;
     const sell = async ids => {
-      try { const s = await rpc('sell', { p_ids: ids }); setBalance(s.balance); toast(`Продано за ${usd(s.sum)}`);
+      try { const s = await rpc('sell', { p_ids: ids }); setBalance(s.balance); toast(`Продано за ${usd(s.sum)}`, false, 'coin');
         ids.forEach(i => { left.delete(i); const b = $(`[data-s="${i}"]`, g); b.disabled = true; b.textContent = 'Продано'; }); if (!left.size) $('.all', g)?.remove(); } catch (e) { fail(e); } };
     $$('[data-s]', g).forEach(b => (b.onclick = () => { b.disabled = true; sell([b.dataset.s]); }));
     $('.all', g)?.addEventListener('click', e => { e.target.disabled = true; sell([...left]); });

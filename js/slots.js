@@ -1,6 +1,6 @@
 import { rpc, $, $$, esc, usd, pct, img, calm } from './api.js';
 import { S } from './skins.js';
-import { snd, confetti } from './fx.js';
+import { snd, confetti, ms, fastToggle, ticking } from './fx.js';
 import { me, ready, fail, setBalance } from './app.js';
 
 // Символы слотов. Ключи остались от карточной версии: они записаны в базе вместе с таблицей выплат и историей игр
@@ -31,7 +31,7 @@ export async function page(box, id) {
     <section class="machine" style="--m:${LOOKS[s.id]?.[1] || '#3f6b52'}"><div class="sign"><h1>${esc(title(s))}</h1><p>${esc(s.note)}</p></div>
       <div class="field">${[0, 1, 2, 3, 4].map(r => `<div class="reel"><div class="col">${start.slice(r * 3, r * 3 + 3).map(sym).join('')}</div></div>`).join('')}<svg class="lines" viewBox="0 0 500 300" preserveAspectRatio="none" aria-hidden="true"></svg></div>
       <p class="res" role="status">10 линий, слева направо, от трёх одинаковых. Бомба C4 заменяет любой символ.</p>
-      <div class="desk"><div class="step"><button id="less" aria-label="Меньше ставка">−</button><output id="bet"></output><button id="more" aria-label="Больше ставка">+</button></div><button class="btn go" id="spin">Крутить</button></div></section>
+      <div class="desk"><div class="step"><button id="less" aria-label="Меньше ставка">−</button><output id="bet"></output><button id="more" aria-label="Больше ставка">+</button></div><button class="btn go" id="spin">Крутить</button>${fastToggle()}</div></section>
     <section class="info"><div><h2>Шансы</h2><dl><div><dt>Выигрыш больше ставки</dt><dd>${pct(s.win)}</dd></div><div><dt>Любая выплата</dt><dd>${pct(s.hit)}</dd></div><div><dt>Возврат в среднем</dt><dd>${pct(s.rtp)}</dd></div></dl></div>
       <div><h2>Выплаты на ставку</h2><table class="pay"><thead><tr><th></th><th>3</th><th>4</th><th>5</th></tr></thead>${symbols.map(x => `<tr><td>${sym(x.id)}${SYM[x.id][0]}</td>${pays[x.id].map(p => `<td data-p="${p}"></td>`).join('')}</tr>`).join('')}</table></div></section>`;
   const paint = () => { $('#bet', box).textContent = 'Ставка ' + usd(bet); $$('[data-p]', box).forEach(t => (t.textContent = +t.dataset.p ? usd(t.dataset.p * bet / 10) : '–')); };
@@ -46,10 +46,13 @@ export async function page(box, id) {
       const r = await rpc('spin', { p_slot: s.id, p_bet: b });
       setBalance(me.balance - b);
       await Promise.all($$('.reel', box).map(async (el, i) => {
-        const old = $$('.sym', el).slice(0, 3).map(x => x.outerHTML).join(''), k = 12 + i * 5, now = r.cells.slice(i * 3, i * 3 + 3).map(sym).join('');
+        const old = $$('.sym', el).slice(0, 3).map(x => x.outerHTML).join(''), k = 16 + i * 7, now = r.cells.slice(i * 3, i * 3 + 3).map(sym).join('');
         const col = $('.col', el); col.innerHTML = now + Array.from({ length: k }, () => sym(rnd())).join('') + old;
-        await col.animate([{ transform: `translateY(-${(k + 3) / (k + 6) * 100}%)` }, { transform: 'translateY(0)' }], { duration: calm ? 1 : 900 + i * 330, easing: 'cubic-bezier(.2,.6,.2,1.04)' }).finished;
-        col.innerHTML = now; snd.tick();
+        const an = col.animate([{ transform: `translateY(-${(k + 3) / (k + 6) * 100}%)` }, { transform: 'translateY(0)' }], { duration: calm ? 1 : ms(2200 + i * 750), easing: 'cubic-bezier(.2,.6,.2,1.04)' });
+        // щёлкает крайний барабан: он крутится дольше всех
+        const stop = i === 4 ? ticking(() => col.isConnected ? Math.floor(new DOMMatrix(getComputedStyle(col).transform).m42 / col.offsetHeight * (k + 6)) : null) : () => {};
+        await an.finished; stop();
+        col.innerHTML = now; snd.click();
       }));
       setBalance(r.balance);
       const cells = $$('.reel', box).map(x => $$('.sym', x));

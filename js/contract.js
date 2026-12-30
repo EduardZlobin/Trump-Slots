@@ -1,6 +1,6 @@
 import { rpc, signIn, $, $$, esc, usd, skin, toast, calm } from './api.js';
 import { me, fail, setBalance } from './app.js';
-import { snd, confetti } from './fx.js';
+import { snd, confetti, ms, fastToggle } from './fx.js';
 import { pause } from './feed.js';
 
 export async function page(box) {
@@ -8,7 +8,7 @@ export async function page(box) {
   let inv = await rpc('inventory'), busy = false; const mine = new Set();
   box.innerHTML = `<div class="title"><h1>Контракт</h1><p>Сдайте от 3 до 10 скинов и получите один случайный.</p></div>
     <section class="deal"><div class="paper"><h2>Контракт обмена</h2><ol id="ln"></ol><dl><div><dt>Сдаёте на</dt><dd id="s"></dd></div><div><dt>Получите скин за</dt><dd id="r"></dd></div></dl>
-      <button class="btn wide" id="go"></button><p class="note">Чаще выпадает скин дешевле вложенного: дороже он выходит примерно в 28% случаев. В среднем возвращается не больше 90%.</p></div>
+      <button class="btn wide" id="go"></button><div class="center">${fastToggle()}</div><p class="note">Чаще выпадает скин дешевле вложенного: дороже он выходит примерно в 28% случаев. В среднем возвращается не больше 90%.</p></div>
       <div class="side"><h2>Ваши скины</h2><div class="items sm" id="mine"></div></div></section><section id="out"></section>`;
   const sum = () => inv.filter(i => mine.has(i.id)).reduce((a, i) => a + Math.round(i.value * 100), 0) / 100;
   const draw = () => {
@@ -25,10 +25,10 @@ export async function page(box) {
     try {
       await pause((async () => {
         const r = await rpc('contract', { p_items: [...mine] }), p = $('.paper', box), up = r.item.value > r.sum;
-        p.classList.add('signed'); snd.drop(); await new Promise(s => setTimeout(s, calm ? 0 : 1100));
+        p.classList.add('signed'); snd.stamp(); await new Promise(s => setTimeout(s, calm ? 0 : ms(2600)));
         const o = $('#out', box);
         o.innerHTML = `<p class="sum ${up ? 'up' : 'down'}">${up ? 'Окупилось: плюс ' + usd(r.item.value - r.sum) : 'Минус ' + usd(r.sum - r.item.value)}</p><div class="items one"><article class="item pop" style="--c:${esc(r.item.color)}">${skin(r.item, '<button class="btn alt">Продать</button>')}</article></div>`;
-        $('button', o).onclick = async e => { e.target.disabled = true; try { const s = await rpc('sell', { p_ids: [r.item.id] }); setBalance(s.balance); e.target.textContent = 'Продано'; inv = inv.filter(i => i.id !== r.item.id); mine.delete(r.item.id); draw(); } catch (x) { fail(x); } };
+        $('button', o).onclick = async e => { e.target.disabled = true; try { const s = await rpc('sell', { p_ids: [r.item.id] }); setBalance(s.balance); e.target.textContent = 'Продано'; snd.coin(); inv = inv.filter(i => i.id !== r.item.id); mine.delete(r.item.id); draw(); } catch (x) { fail(x); } };
         o.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
         if (up) { snd.win(); if (r.item.value >= r.sum * 2) confetti(); } else snd.lose();
         p.classList.remove('signed');

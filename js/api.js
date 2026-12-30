@@ -6,7 +6,7 @@ const ERR = {
   not_authenticated: 'Войдите через Discord', insufficient_funds: 'Не хватает денег на балансе', bad_amount: 'Некорректная сумма',
   price_changed: 'Цены только что обновились, открываю свежие', case_not_found: 'Такого больше нет', item_not_found: 'Скин уже продан или использован',
   bad_chance: 'Шанс должен быть от 0,1% до 80%', card_not_found: 'Карта не найдена', too_many_requests: 'Слишком много неоплаченных счетов. Оплатите или отклоните их, либо подождите час',
-  free_used: 'Бесплатный кейс уже открыт сегодня. Следующий после полуночи по Киеву', bad_count: 'Нужно от 3 до 10 скинов', bad_sum: 'Сумма контракта: от $1 до $5 000',
+  free_used: 'Бесплатный кейс уже открыт сегодня. Следующий после полуночи по Киеву', bad_count: 'Нужно от 3 до 10 скинов', small_withdraw: 'Вывод от $1: выберите ещё скины', bad_sum: 'Сумма контракта: от $1 до $5 000',
   unknown_user: 'Сначала зайдите в JokerBank и создайте карту', forbidden: 'Доступ закрыт',
 };
 export async function rpc(name, args) {
@@ -28,7 +28,9 @@ export const img = (u, s = 256) => esc(/steamstatic\.com\/economy\/image\//.test
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let tt;
-export function toast(text, bad) {
+// звук подбирается сам; null, если игра уже озвучила результат
+export function toast(text, bad, sound = bad ? 'err' : 'note') {
+  dispatchEvent(new CustomEvent('ts-toast', { detail: sound }));
   const t = $('#toast'); t.textContent = text; t.className = 'on' + (bad ? ' bad' : '');
   clearTimeout(tt); tt = setTimeout(() => (t.className = ''), 3800);
 }

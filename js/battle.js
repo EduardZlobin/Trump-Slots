@@ -1,7 +1,7 @@
 import { rpc, $, $$, esc, usd, img, toast } from './api.js';
 import { me, ready, fail, setBalance } from './app.js';
 import { art } from './art.js';
-import { strip, spin, snd, confetti } from './fx.js';
+import { strip, spin, snd, confetti, ms, fastToggle } from './fx.js';
 import { pause } from './feed.js';
 
 const BOTS = ['BOT Гоша', 'BOT Валера', 'BOT Кайл'];
@@ -14,7 +14,7 @@ export async function page(box) {
   box.innerHTML = `<div class="title"><h1>Баттл кейсов</h1><p>Все открывают одинаковые кейсы, победитель забирает скины всех игроков.</p></div>
     <section class="setup"><div class="slots5" id="pk"></div>
       <div class="act"><div class="chips" role="group" aria-label="Соперники">${[1, 2, 3].map(n => `<button data-b="${n}">${n} ${n === 1 ? 'бот' : 'бота'}</button>`).join('')}</div>
-        <div class="chips" role="group" aria-label="Правила"><button data-m="max">Больше сумма</button><button data-m="min">Наоборот: меньше</button></div><button class="btn go" id="go"></button></div>
+        <div class="chips" role="group" aria-label="Правила"><button data-m="max">Больше сумма</button><button data-m="min">Наоборот: меньше</button></div><button class="btn go" id="go"></button>${fastToggle()}</div>
       <p class="note" id="odds"></p></section>
     <section id="arena" class="arena" hidden></section>
     <section class="shelf"><div class="title"><h2>Добавить кейс</h2><p>До пяти раундов, можно повторять</p><input id="q" type="search" placeholder="Найти кейс" aria-label="Найти кейс"></div><div class="cases mini" id="all"></div></section>`;
@@ -53,11 +53,11 @@ export async function page(box) {
     for (const [i, id] of ids.entries()) {
       $('#rd', ar).textContent = `Раунд ${i + 1} из ${ids.length}: ${by.get(id).name}`;
       el.forEach((e, s) => ($('.lane', e).innerHTML = strip(drops.get(id), cell, r.rounds[i][s])));
-      now = spin(ar, 2600, 0); if (fast) now.skip(); await now.done;
+      now = spin(ar, 5200, 0); if (fast) now.skip(); await now.done;
       el.forEach((e, s) => { const d = r.rounds[i][s]; sums[s] += Number(d.value); $('header span', e).textContent = usd(sums[s]);
         $('.won', e).insertAdjacentHTML('beforeend', `<div class="cell" style="--c:${esc(d.color)}" title="${esc(d.name)}"><img src="${img(d.image, 128)}" alt=""><small>${usd(d.value)}</small></div>`); });
       const best = Math[mode](...sums); el.forEach((e, s) => e.classList.toggle('lead', Math.abs(sums[s] - best) < .005));
-      snd.drop(); if (!fast) await new Promise(s => setTimeout(s, 700));
+      snd.drop(); if (!fast) await new Promise(s => setTimeout(s, ms(1300)));
     }
     const w = r.winner - 1; el.forEach((e, s) => { e.classList.toggle('lead', s === w); e.classList.toggle('out', s !== w); });
     setBalance(r.balance); $('#skip', ar).remove();
@@ -65,6 +65,6 @@ export async function page(box) {
     if (w) return snd.lose();
     snd.win(); confetti();
     ar.insertAdjacentHTML('beforeend', '<p class="row mid"><button class="btn" id="sell">Продать всё</button><a class="btn alt" href="#/items">В инвентарь</a></p>');
-    $('#sell', ar).onclick = async e => { e.target.disabled = true; try { const s = await rpc('sell', { p_ids: r.items.map(i => i.id) }); setBalance(s.balance); e.target.textContent = 'Продано'; toast(`Продано за ${usd(s.sum)}`); } catch (x) { e.target.disabled = false; fail(x); } };
+    $('#sell', ar).onclick = async e => { e.target.disabled = true; try { const s = await rpc('sell', { p_ids: r.items.map(i => i.id) }); setBalance(s.balance); e.target.textContent = 'Продано'; toast(`Продано за ${usd(s.sum)}`, false, 'coin'); } catch (x) { e.target.disabled = false; fail(x); } };
   }
 }
